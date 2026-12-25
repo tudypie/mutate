@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Robots</title>
+<script type="module">
+// Does the taste follow what is chosen? A robot chooses 20 times by its own rule.
+import { Gpu } from '../src/gpu.js'; import { Judge, apart } from '../src/judge.js'; import { Taste } from '../src/taste.js';
+import { round } from '../src/round.js'; import { dmt, traits, random } from '../src/recipe.js';
+const judge = new Judge(new Gpu(document.createElement('canvas')));
+const RULES = { blue: (t) => (t.hue4 - t.hue0 - t.hue1 - t.hue2 - t.hue5 * 0.5) * 8 - t.move * 25, chance: () => Math.random(), still: (t) => -t.move, blind: null };
+RULES.blind = RULES.blue; // chooses blue, but its taste never learns
+window.robot = async (rule, runs = 4, rounds = 20) => {
+  const all = [];
+  for (let i = 0; i < runs; i++) all.push(await one(rule, rounds));
+  const mean = (f) => +(all.reduce((s, r) => s + f(r), 0) / runs).toFixed(3);
+  return Object.fromEntries(['close', 'taste', 'wild'].map((k) => [k, Object.fromEntries(['first', 'last'].map((w) => [w, Object.fromEntries(['blue', 'move', 'like', 'forms', 'variety'].map((x) => [x, mean((r) => r[k][w][x])]))]))]));
+};
+const one = async (rule, rounds) => {
+  const taste = new Taste(), log = [], past = [];
+  let recipe = dmt(), m = await judge.look(recipe), here = { recipe, look: { ...m, traits: { ...traits(recipe), ...m.traits } } };
+  for (let n = 0; n < rounds; n++) {
+    const got = [];
+    await round({ parent: here.recipe, look: here.look, judge, taste, others: past.slice(-12), still: () => true, show: (i, x) => got.push(x) });
+    log.push(got.map((x) => ({ kind: x.kind, form: x.recipe.parts[0].form.id, blue: x.look.traits.hue4 / (0.01 + [0, 1, 2, 3, 4, 5].reduce((s, h) => s + x.look.traits['hue' + h], 0)), move: x.look.traits.move, like: RULES.blue(x.look.traits), small: x.look.small })));
+    const top = got.reduce((a, b) => (RULES[rule](b.look.traits) > RULES[rule](a.look.traits) ? b : a));
+    if (rule !== 'blind') taste.choose(top.look.traits, got.filter((x) => x !== top).map((x) => x.look.traits));
+    past.push(here.recipe); here = top;
+  }
+  const avg = (l) => +(l.reduce((a, b) => a + b, 0) / l.length).toFixed(3);
+  const part = (kind, from, to) => { const l = log.slice(from, to).flat().filter((x) => x.kind === kind); let d = []; for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) d.push(apart(l[i], l[j])); return { blue: avg(l.map((x) => x.blue)), move: avg(l.map((x) => x.move)), like: avg(l.map((x) => x.like)), forms: new Set(l.map((x) => x.form)).size, variety: avg(d) }; };
+  return Object.fromEntries(['close', 'taste', 'wild'].map((k) => [k, { first: part(k, 0, 5), last: part(k, rounds - 7, rounds) }]));
+};
+window.ready = true;
+</script>

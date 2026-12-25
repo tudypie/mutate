@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Contact sheet</title>
+<style>body{background:#111;color:#bbb;font:11px system-ui;margin:8px}#s{display:grid;grid-template-columns:repeat(var(--n,10),1fr);gap:4px}canvas{width:100%;display:block}.bad{outline:2px solid #c33}</style><div id="s"></div>
+<script type="module">
+import { Gpu, Visual } from '../src/gpu.js'; import { Judge, wrong } from '../src/judge.js';
+import * as R from '../src/recipe.js'; import { KINDS } from '../src/blocks.js';
+const gpu = new Gpu(Object.assign(document.createElement('canvas'), { width: 240, height: 240 })), judge = new Judge(gpu), gl = gpu.gl;
+gl.canvas.width = gl.canvas.height = 240;
+window.R = R; window.KINDS = KINDS;
+window.sheet = async (list, cols = 10, px = 160) => {
+  const s = document.getElementById('s'); s.innerHTML = ''; s.style.setProperty('--n', cols); const out = [];
+  const to = gpu.texture(px, px, [gl.RGBA8, gl.UNSIGNED_BYTE]);
+  for (const { name, r } of list) {
+    const m = await judge.look(r), why = wrong(m), box = document.createElement('div'), c = Object.assign(document.createElement('canvas'), { width: px, height: px });
+    if (m) {
+      const v = new Visual(gpu, r, await gpu.shaderFor(r), px * 1.5, px * 1.5);
+      for (let i = 0; i < 60; i++) v.step(1 / 60);
+      gpu.put(v, [0, 0, 1, 1], { to: to.f, w: px, h: px }); v.free();
+      const d = new Uint8ClampedArray(px * px * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.readPixels(0, 0, px, px, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer));
+      const f = new Uint8ClampedArray(d.length); for (let y = 0; y < px; y++) f.set(d.subarray(y * px * 4, (y + 1) * px * 4), (px - 1 - y) * px * 4);
+      c.getContext('2d').putImageData(new ImageData(f, px, px), 0, 0);
+    }
+    if (why) c.className = 'bad';
+    box.append(c, `${name || ''} ${why}`); s.append(box);
+    out.push({ name, why, traits: m?.traits, flashing: m?.flashing });
+  }
+  return out;
+};
+window.ready = true;
+</script>

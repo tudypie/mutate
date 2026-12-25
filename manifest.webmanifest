@@ -1,0 +1,1 @@
+{ "name": "Mutate", "short_name": "Mutate", "display": "standalone", "start_url": ".", "background_color": "#0b0b0d", "theme_color": "#0b0b0d", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }
