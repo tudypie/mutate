@@ -180,10 +180,11 @@ export function cross(a, b) {
 /** Two recipes with the same key share one shader: only their knobs differ. */
 export const key = (r) => [r.all.map((b) => b.id), r.parts.map((p) => [p.space.map((b) => b.id), p.form.id]), r.meet?.id, r.color.id, r.tint.map((b) => b.id), r.echo.map((b) => b.id)].map((x) => JSON.stringify(x ?? 0)).join('|');
 
-export function shader(r) {
+/** The functions a recipe needs, and the steps from the place p to the colour c. k, t and d say where knobs, clock and seed of block i come from. */
+export function body(r, k, t, d) {
   const used = new Map();
   let n = 0;
-  const call = (kind, id, args, more) => { used.set(kind + id, [kind, id]); const i = n++; return `${kind}_${id}(${args},u[${i}]${more === 1 ? `,w[${i}].x` : more === 2 ? `,w[${i}].x,w[${i}].y` : ''})`; };
+  const call = (kind, id, args, more) => { used.set(kind + id, [kind, id]); const i = n++; return `${kind}_${id}(${args},${k(i)}${more ? `,${t(i)}` : ''}${more === 2 ? `,${d(i)}` : ''})`; };
   let m = 'S s=S(p,vec3(0),1.);\n';
   for (const b of r.all) m += `s=${call('space', b.id, 's', 2)};\n`;
   r.parts.forEach((part, i) => {
@@ -192,14 +193,18 @@ export function shader(r) {
     for (const b of part.space) m += `s${i}=${call('space', b.id, `s${i}`, 2)};\n`;
     m += `vec2 f${i}=${call('form', part.form.id, `s${i}.q`, 2)}; f${i}.y*=s${i}.m;\n`;
   });
-  if (r.parts.length > 1) { m = m.replace('PUSH', `mix(.3,1.6,u[${n}].x)`); m += `vec2 f=${call('meet', r.meet.id, 'f0,f1')};\n`; }
+  if (r.parts.length > 1) { m = m.replace('PUSH', `mix(.3,1.6,${k(n)}.x)`); m += `vec2 f=${call('meet', r.meet.id, 'f0,f1')};\n`; }
   else m += 'vec2 f=f0;\n';
   m += `f.y*=s.m; f=clamp(f,vec2(-60.),vec2(60.,1.6)); vec3 c=${call('color', r.color.id, 'f', 1)};\nc+=${['s.l', ...r.parts.map((_, i) => `s${i}.l`)].join('+')};\n`;
   for (const b of r.tint) m += `c=${call('tint', b.id, 'max(c,0.),p', 1)};\n`;
   m += 'c=clamp(c,0.,1.6);\n';
   if (r.echo.length) { m += 'if(first<.5){\n'; for (const b of r.echo) m += `c=${call('echo', b.id, 'c,p', 2)};\n`; m += '}\n'; }
   const fns = [...used.values()].map(([k, id]) => fnOf(k, id)).join('');
-  return `${HEAD}${fns}void main(){\nvec2 p=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);\n${m}if(!(c.x+c.y+c.z<99.))c=vec3(0);\no=vec4(clamp(c,0.,4.),1.);\n}`;
+  return { fns, steps: `vec2 p=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);\n${m}if(!(c.x+c.y+c.z<99.))c=vec3(0);\nc=clamp(c,0.,4.);\n` };
+}
+export function shader(r) {
+  const { fns, steps } = body(r, (i) => `u[${i}]`, (i) => `w[${i}].x`, (i) => `w[${i}].y`);
+  return `${HEAD}${fns}void main(){\n${steps}o=vec4(c,1.);\n}`;
 }
 export const needsMips = (r) => !!(r.finish.glow || r.finish.relief || r.finish.dots || r.echo.some((b) => KINDS.echo[b.id].mips));
 /** How hard it is to draw. 1 is the simplest visual. */

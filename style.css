@@ -33,7 +33,10 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #close { position: absolute; inset: 0; width: 100%; height: 100%; cursor: zoom-out; touch-action: manipulation; }
 #tools { position: absolute; inset: auto 0 0; padding: 40px 8px calc(var(--low) + 8px) 16px; display: flex; align-items: center; gap: 4px; pointer-events: none; background: linear-gradient(#0000, #0009); }
 #tools button { flex: none; width: 52px; height: 52px; pointer-events: auto; border-radius: 12px; }
+#tools #formats { position: absolute; right: 8px; bottom: calc(100% - 32px); width: min(290px, calc(100% - 16px)); padding: 4px; border-radius: 12px; background: #0b0b0de6; pointer-events: auto; }
+#tools #formats button { display: block; width: 100%; height: auto; padding: 10px 12px; text-align: left; }
+#formats small { display: block; font-size: 13px; color: var(--quiet); }
 #made { flex: 1; font-size: 13px; text-shadow: 0 1px 4px #000; }
 body.full #bar, body.full #hint, body.full #grid { visibility: hidden; }
-@media (hover: hover) { #strip .step:hover { opacity: 1; } #grid button:not(.yours):hover { box-shadow: inset 0 0 0 2px #ecebe899; } #grid button { cursor: pointer; } }
+@media (hover: hover) { #strip .step:hover { opacity: 1; } #grid button:not(.yours):hover { box-shadow: inset 0 0 0 2px #ecebe899; } #grid button { cursor: pointer; } #formats button:hover { background: #ecebe81a; } }
 @media (prefers-reduced-motion: reduce) { #grid .saved svg { animation-timing-function: steps(1); } #hint { transition: none; } }

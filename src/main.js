@@ -5,6 +5,8 @@ import { Taste } from './taste.js';
 import { Breeder } from './round.js';
 import { dmt, traits, nodes, cost } from './recipe.js';
 import { KINDS, FINISH } from './blocks.js';
+import { web } from './export/web.js';
+import { isf } from './export/isf.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'mutate/1', MIDDLE = 4, HOLD = 450, TWICE = 280;
@@ -254,6 +256,7 @@ function open(on, i = big) {
   if (on) opened = performance.now();
   document.body.classList.toggle('full', on);
   $('full').hidden = !on;
+  formats(false);
   quiet = performance.now() + 150;
   fit(true); tools();
   (on ? $('close') : cells[big]).focus({ preventScroll: true });
@@ -269,11 +272,23 @@ async function picture() {
   const t = tiles[big], gl = gpu.gl;
   gpu.put(t.visual, [0, 0, 1, 1], { w: canvas.width, h: canvas.height });
   gl.flush();
-  const blob = await new Promise((go) => canvas.toBlob(go, 'image/png')), file = new File([blob], `mutate-${t.item.id}.png`, { type: 'image/png' });
+  give(await new Promise((go) => canvas.toBlob(go, 'image/png')), `mutate-${t.item.id}.png`);
+}
+/** A file for the person: the share sheet on a phone, a download elsewhere. */
+function give(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function formats(on) { $('formats').hidden = !on; $('shader').setAttribute('aria-expanded', on); }
+/** The visual as a shader, from this very moment on. */
+async function shaderFile(kind) {
+  const t = tiles[big], r = t.visual.moment(), name = `mutate-${t.item.id}`;
+  formats(false); $('shader').focus({ preventScroll: true });
+  try { give(kind === 'web' ? new Blob([await web(r, name)], { type: 'text/html' }) : new Blob([isf(r)], { type: 'text/plain' }), `${name}.${kind === 'web' ? 'html' : 'fs'}`); }
+  catch (e) { console.error(e); $('made').textContent = 'That did not work. Is Mutate still running?'; }
 }
 
 // ---------- hands ----------
@@ -311,16 +326,20 @@ addEventListener('contextmenu', (e) => { if (e.target.closest('#grid, #close')) 
 cells.forEach((c, i) => (c.onclick = (e) => { if (e.detail === 0) { if (i === MIDDLE) open(true, i); else choose(i); } }));
 const back = () => { if (at > 0) visit(path[at - 1], at - 1); };
 $('close').onclick = (e) => {
-  if (e.detail === 0) open(false);
+  if (!$('formats').hidden) formats(false);
+  else if (e.detail === 0) open(false);
   else if (performance.now() - opened > 400) tap('close', () => open(false), () => save(big)); // Not the click of the hold that opened it
 };
 $('keep').onclick = () => save(big);
 $('picture').onclick = picture;
+$('shader').onclick = () => formats($('formats').hidden);
+$('web').onclick = () => shaderFile('web');
+$('isf').onclick = () => shaderFile('isf');
 $('others').onclick = others;
 $('which').onclick = () => { showSaved = !showSaved; $('which').setAttribute('aria-pressed', showSaved); $('which').setAttribute('aria-label', showSaved ? 'Show your path' : 'Show saved visuals'); strip(); };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-  if (full) { if (e.key === 'Escape') open(false); return; }
+  if (full) { if (e.key === 'Escape') { if ($('formats').hidden) open(false); else { formats(false); $('shader').focus(); } } return; }
   if (/^[1-9]$/.test(e.key)) cells[Number(e.key) - 1].click();
   else if (e.key === 'o') others();
   else if (e.key === 'Backspace') back();

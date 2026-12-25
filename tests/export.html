@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>Exports beside the original</title>
+<style>body{background:#111;color:#bbb;font:12px system-ui;margin:8px}#s{display:grid;grid-template-columns:repeat(auto-fill,minmax(390px,1fr));gap:12px}#s canvas{width:33%}iframe{position:fixed;left:-9999px;width:256px;height:192px}</style>
+<p id="sum">From left to right: Mutate, the web page, ISF. The number is the mean difference, 0 to 255.</p><div id="s"></div>
+<script type="module">
+// Every block, and random visuals. Each is drawn by Mutate, by its web page and as ISF, all at the same moment.
+import { Gpu, Visual } from '../src/gpu.js'; import { Judge, wrong } from '../src/judge.js'; import * as R from '../src/recipe.js'; import { KINDS, FINISH } from '../src/blocks.js';
+import { params } from '../src/export/params.js'; import { web } from '../src/export/web.js'; import { isf } from '../src/export/isf.js'; import { IsfPlayer } from './isf-player.js';
+const W = 256, H = 192, STEPS = 45, gpu = new Gpu(Object.assign(document.createElement('canvas'), { width: W, height: H })), judge = new Judge(gpu);
+const shot = (gl) => { const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+const apart = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return +(s / (a.length * 0.75)).toFixed(2); };
+const lose = (gl) => gl.getExtension('WEBGL_lose_context')?.loseContext();
+async function original(r) {
+  const v = new Visual(gpu, r, await gpu.shaderFor(r), W, H);
+  for (let i = 0; i < STEPS; i++) v.step(1 / 60);
+  gpu.put(v, [0, 0, 1, 1], { w: W, h: H }); const d = shot(gpu.gl); v.free(); return d;
+}
+/** The export of r, with the params set to those of `like`. */
+async function page(r, like) {
+  const html = (await web(r, 'test')).replace(/requestAnimationFrame\(draw\);\n<\/script>/, '<\/script>'), f = document.createElement('iframe'), url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  f.src = url; document.body.append(f); await new Promise((go) => (f.onload = go)); URL.revokeObjectURL(url);
+  const m = f.contentWindow.mutate; if (!m) { f.remove(); throw new Error('the page did not start'); }
+  m.playing = false; m.size(W, H); for (const p of params(like).list) m.set(p.name, p.value);
+  for (let i = 0; i < STEPS; i++) m.step(1 / 60);
+  const gl = f.contentDocument.querySelector('canvas').getContext('webgl2'), d = shot(gl); lose(gl); f.remove(); return d;
+}
+function file(r, like) {
+  const p = new IsfPlayer(isf(r), W, H); for (const x of params(like).list) p.values[x.name] = x.type === 'color' ? [...x.value, 1] : x.value;
+  for (let i = 0; i < STEPS; i++) p.step(1 / 60);
+  const d = shot(p.gl); lose(p.gl); return d;
+}
+const paint = (d) => { const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = c.getContext('2d'), m = x.createImageData(W, H); for (let y = 0; y < H; y++) m.data.set(d.subarray(y * W * 4, (y + 1) * W * 4), (H - 1 - y) * W * 4); x.putImageData(m, 0, 0); return c; };
+window.compare = async (name, r, like = r) => {
+  const out = { name }, a = await original(like), box = document.createElement('div'); box.append(paint(a));
+  for (const [k, f] of [['web', page], ['isf', file]]) try { const b = await f(r, like); out[k] = apart(a, b); box.append(paint(b)); } catch (e) { out[k] = String(e.message || e); }
+  box.append(` ${name}: web ${out.web}, isf ${out.isf}`); document.getElementById('s').append(box); return out;
+};
+const good = async (make) => { for (let i = 0; i < 40; i++) { const r = make(); if (!wrong(await judge.look(r))) return r; } return make(); };
+window.blocks = async () => {
+  const out = [];
+  for (const [kind, all] of Object.entries(KINDS)) for (const id of Object.keys(all)) out.push(await compare(`${kind} ${id}`, await good(() => {
+    const r = R.random(), b = R.block(kind, id); r.finish = {}; r.echo = [];
+    if (kind === 'space') r.all = [b]; else if (kind === 'form') r.parts[0].form = b; else if (kind === 'color') r.color = b; else if (kind === 'meet') { while (r.parts.length < 2) r.parts.push(R.copy(R.random().parts[0])); r.meet = b; } else r[kind] = [b];
+    return r;
+  })));
+  for (const id of Object.keys(FINISH)) out.push(await compare(`finish ${id}`, await good(() => ({ ...R.random(), echo: [], finish: { [id]: 0.7 } }))));
+  return out;
+};
+window.random = async (n) => { const out = []; for (let i = 0; i < n; i++) { const r = await good(R.random); out.push(await compare([...R.nodes(r).map((x) => x.b.id), ...Object.keys(r.finish)].join(' '), r)); } return out; };
+/** Moves every slider, and looks whether the picture is that of a visual made with those numbers. */
+window.sliders = async (n) => { const out = []; for (let i = 0; i < n; i++) { const r = await good(R.random), like = R.copy(r); for (const { b } of R.nodes(like)) b.k = b.k.map(() => R.rnd()); like.ink = R.inks(); like.speed = R.rnd(0.3, 2); for (const f in like.finish) like.finish[f] = R.rnd(0.2, 1); out.push(await compare(`sliders ${i}`, r, like)); } return out; };
+window.R = R; window.web = web; window.isf = isf; window.ready = true;
+if (location.hash === '#run') { await blocks(); await random(200); await sliders(30); }
+</script>
