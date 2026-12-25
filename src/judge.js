@@ -8,39 +8,33 @@ export class Judge {
   constructor(gpu) {
     this.gpu = gpu;
     const plain = [gpu.gl.RGBA8, gpu.gl.UNSIGNED_BYTE];
-    this.film = gpu.texture(G * SHOTS, G, plain);
-    this.still = gpu.texture(N, N, plain);
-    this.busy = Promise.resolve();
+    // Four desks, so four visuals can be judged side by side.
+    this.desks = Array.from({ length: 4 }, () => ({ film: gpu.texture(G * SHOTS, G, plain), still: gpu.texture(N, N, plain) }));
+    this.queue = [];
   }
   /** What a recipe looks like, in numbers. Null if its shader does not work. */
   async look(recipe) {
     const prog = await this.gpu.shaderFor(recipe);
     if (!prog) return null;
     prog.users++;
-    // One at a time, so the pictures on the screen keep moving.
-    const mine = this.busy.then(() => this.measure(recipe, prog)).finally(() => prog.users--);
-    this.busy = mine.catch(() => {});
-    const m = await mine;
+    const desk = this.desks.pop() || (await new Promise((go) => this.queue.push(go)));
+    let m;
+    try { m = await this.measure(recipe, prog, desk); }
+    finally { prog.users--; const next = this.queue.shift(); if (next) next(desk); else this.desks.push(desk); }
     // Too dark is no reason to throw it away: turn the light up once and look again.
     if (m && !recipe.gain && m.traits.light > 0.008 && m.traits.light < 0.13) { recipe.gain = Math.min(3.5, 0.17 / m.traits.light); return this.look(recipe); }
     return m;
   }
-  async measure(recipe, prog) {
-    const { gpu } = this, { gl } = gpu;
+  async measure(recipe, prog, desk) {
+    const { gpu } = this;
     const v = new Visual(gpu, recipe, prog, N, N);
     for (let i = 0; i < WARM + SHOTS; i++) {
       v.step(1 / 30);
-      if (i >= WARM) gpu.put(v, [(i - WARM) / SHOTS, 0, 1 / SHOTS, 1], { to: this.film.f, w: G * SHOTS, h: G });
+      if (i >= WARM) gpu.put(v, [(i - WARM) / SHOTS, 0, 1 / SHOTS, 1], { to: desk.film.f, w: G * SHOTS, h: G });
     }
-    gpu.put(v, [0, 0, 1, 1], { to: this.still.f, w: N, h: N });
-    const read = (x) => { const b = gl.createBuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, x.w * x.h * 4, gl.STREAM_READ); gl.readPixels(0, 0, x.w, x.h, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); return b; };
-    const a = read(this.film), b = read(this.still), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
+    gpu.put(v, [0, 0, 1, 1], { to: desk.still.f, w: N, h: N });
     v.free();
-    do await new Promise((go) => setTimeout(go, 6)); while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost());
-    gl.deleteSync(sync);
-    const get = (buf, n) => { const d = new Uint8Array(n); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, d); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(buf); return d; };
-    return count(get(a, G * SHOTS * G * 4), get(b, N * N * 4));
+    return count(...(await gpu.read(desk.film, desk.still)));
   }
 }
 

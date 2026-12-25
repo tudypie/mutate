@@ -2,7 +2,7 @@
 <script type="module">
 // Does the taste follow what is chosen? A robot chooses 20 times by its own rule.
 import { Gpu } from '../src/gpu.js'; import { Judge, apart } from '../src/judge.js'; import { Taste } from '../src/taste.js';
-import { round } from '../src/round.js'; import { dmt, traits, random } from '../src/recipe.js';
+import { Breeder } from '../src/round.js'; import { dmt, traits, random } from '../src/recipe.js';
 const judge = new Judge(new Gpu(document.createElement('canvas')));
 const RULES = { blue: (t) => (t.hue4 - t.hue0 - t.hue1 - t.hue2 - t.hue5 * 0.5) * 8 - t.move * 25, chance: () => Math.random(), still: (t) => -t.move, blind: null };
 RULES.blind = RULES.blue; // chooses blue, but its taste never learns
@@ -13,11 +13,12 @@ window.robot = async (rule, runs = 4, rounds = 20) => {
   return Object.fromEntries(['close', 'taste', 'wild'].map((k) => [k, Object.fromEntries(['first', 'last'].map((w) => [w, Object.fromEntries(['blue', 'move', 'like', 'forms', 'variety'].map((x) => [x, mean((r) => r[k][w][x])]))]))]));
 };
 const one = async (rule, rounds) => {
-  const taste = new Taste(), log = [], past = [];
-  let recipe = dmt(), m = await judge.look(recipe), here = { recipe, look: { ...m, traits: { ...traits(recipe), ...m.traits } } };
+  const taste = new Taste(), breeder = new Breeder(judge, taste), log = [], past = [];
+  let recipe = dmt(), m = await judge.look(recipe), here = { id: 0, recipe, look: { ...m, traits: { ...traits(recipe), ...m.traits } } };
   for (let n = 0; n < rounds; n++) {
     const got = [];
-    await round({ parent: here.recipe, look: here.look, judge, taste, others: past.slice(-12), still: () => true, show: (i, x) => got.push(x) });
+    await breeder.round({ id: here.id, parent: here.recipe, look: here.look, others: past.slice(-12), still: () => true, show: (i, x) => got.push({ ...x, id: n * 10 + i + 1 }) });
+    await breeder.prepare({ tiles: [here, ...got], others: past.slice(-12), kids: 0, moment: (id) => [here, ...got].find((x) => x.id === id).recipe });
     log.push(got.map((x) => ({ kind: x.kind, form: x.recipe.parts[0].form.id, blue: x.look.traits.hue4 / (0.01 + [0, 1, 2, 3, 4, 5].reduce((s, h) => s + x.look.traits['hue' + h], 0)), move: x.look.traits.move, like: RULES.blue(x.look.traits), small: x.look.small })));
     const top = got.reduce((a, b) => (RULES[rule](b.look.traits) > RULES[rule](a.look.traits) ? b : a));
     if (rule !== 'blind') taste.choose(top.look.traits, got.filter((x) => x !== top).map((x) => x.look.traits));

@@ -38,13 +38,13 @@ export class Gpu {
     s.used = performance.now();
     while (!s.ready) {
       if (!this.parallel || this.gl.getProgramParameter(s.p, this.parallel.COMPLETION_STATUS_KHR)) this.finishLink(s);
-      else await new Promise((go) => setTimeout(go, 8));
+      else await new Promise((go) => setTimeout(go, 4));
     }
     if (s.error) console.error('shader', k, s.error);
     return s.error ? null : s;
   }
   trim() {
-    if (this.shaders.size < 90) return;
+    if (this.shaders.size < 160) return;
     const old = [...this.shaders].filter(([, s]) => !s.users && s.ready).sort((a, b) => a[1].used - b[1].used).slice(0, 30);
     for (const [k, s] of old) { this.gl.deleteProgram(s.p); this.gl.deleteShader(s.f); this.shaders.delete(k); }
   }
@@ -62,6 +62,16 @@ export class Gpu {
     return { t, f, w, h };
   }
   free(x) { if (x) { this.gl.deleteTexture(x.t); this.gl.deleteFramebuffer(x.f); } }
+  /** Reads pictures back without making the graphics card wait. */
+  async read(...pictures) {
+    const gl = this.gl, bufs = pictures.map((x) => { const b = gl.createBuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, x.w * x.h * 4, gl.STREAM_READ); gl.readPixels(0, 0, x.w, x.h, gl.RGBA, gl.UNSIGNED_BYTE, 0); return b; });
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    do await new Promise((go) => setTimeout(go, 4)); while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost());
+    gl.deleteSync(sync);
+    return bufs.map((b, i) => { const d = new Uint8Array(pictures[i].w * pictures[i].h * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, d); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(b); return d; });
+  }
   /** Lays a visual on the screen, or on `to`. rect: 0 to 1 from the lower left. */
   put(v, rect, { to = null, w, h, alpha = 1, round = 0, crop = [0, 0, 1, 1] } = {}) {
     const gl = this.gl, s = this.show;

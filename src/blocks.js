@@ -30,7 +30,7 @@ float lineTo(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,s=b-a; return length(q-s*clamp(do
 // Nearest cell: xy its number, z distance to its edge, w distance to its middle
 vec4 cellsAt(vec2 q,float t){ vec2 n=floor(q),f=fract(q),mg,mr,id; float md=9.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j),h=h22(n+g); vec2 r=g+.5+.38*sin(t+TAU*h)-f; float d=dot(r,r); if(d<md){md=d;mr=r;mg=g;id=n+g;} }
-  float e=9.; for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){ vec2 g=mg+vec2(i,j),h=h22(n+g); vec2 r=g+.5+.38*sin(t+TAU*h)-f; if(dot(mr-r,mr-r)>1e-5) e=min(e,dot(.5*(mr+r),normalize(r-mr))); }
+  float e=9.; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=mg+vec2(i,j),h=h22(n+g); vec2 r=g+.5+.38*sin(t+TAU*h)-f; if(dot(mr-r,mr-r)>1e-5) e=min(e,dot(.5*(mr+r),normalize(r-mr))); }
   return vec4(id,e,sqrt(md)); }
 vec3 old(vec2 p){ return texture(P,p*min(R.x,R.y)/R*.5+.5).rgb; }
 `;
@@ -146,13 +146,13 @@ const form = {
     float ir=smoothstep(pu,pu+.03,r)*smoothstep(.5,.46,r),fib=.55+.45*sin(a*floor(mix(12.,40.,k.w))+sin(r*22.)*1.5),gl=exp(-dot(g-look-vec2(-.12,.14),g-look-vec2(-.12,.14))*260.);
     float rim=exp(-abs(lid-abs(g.y))*22.); float e=open*(ir*fib*1.1+smoothstep(.5,.56,r)*.55+gl)+rim*.6; return vec2(mix(h+.4,h*.3+r*.8,open*step(r,.5)),e);` },
   deep: { name: 'Caves', whole: [], w: 1.5, cost: 3, code: `
-    vec3 a=vec3(sin(t*.17)*.6,cos(t*.13)*.6,t*.45+d*30.),b=normalize(vec3(turn(q,t*.06),1.3)); float z=.05,g=0.,n=0.; float sc=mix(1.1,2.2,k.x),th=mix(.15,.9,k.y);
-    for(int i=0;i<38;i++){ vec3 p=(a+b*z)*sc; g=th-abs(dot(sin(p),cos(p.yzx))+.2*k.z*sin(p.x*5.)*sin(p.y*5.)*sin(p.z*5.)); g=max(g,(.4-length(p.xy/sc-a.xy))*sc); float m=max(abs(g)*.32/sc,.006); if(abs(g)<.012||z>9.)break; z+=m; n+=1.; }
+    vec3 a=vec3(sin(t*.17)*.6,cos(t*.13)*.6,t*.45+d*30.),b=normalize(vec3(turn(q,t*.06),1.3)); float z=.05,g=0.,n=0.; vec3 fine; float sc=mix(1.1,2.2,k.x),th=mix(.15,.9,k.y);
+    for(int i=0;i<38;i++){ vec3 p=(a+b*z)*sc; fine=sin(p*5.); g=th-abs(dot(sin(p),cos(p.yzx))+.2*k.z*fine.x*fine.y*fine.z); g=max(g,(.4-length(p.xy/sc-a.xy))*sc); float m=max(abs(g)*.32/sc,.006); if(abs(g)<.012||z>9.)break; z+=m; n+=1.; }
     float fog=exp(-z*.32); vec3 p=a+b*z; return vec2(p.z*.09+dot(sin(p*2.),vec3(.12)),fog*(.35+.9*n/38.)*(1.+.25*sin(p.z*mix(4.,20.,k.w))));` },
   temple: { name: 'Temple', whole: [], w: 2, cost: 3, code: `
-    vec3 a=vec3(0.,0.,t*.45+d*20.),b=normalize(vec3(turn(q,t*.05),1.15)); float z=.1,n=0.,tr=9.; float ang=k.x*PI+sin(t*.09)*.2;
+    vec3 a=vec3(0.,0.,t*.45+d*20.),b=normalize(vec3(turn(q,t*.05),1.15)); float z=.1,n=0.,tr=9.; float ang=k.x*PI+sin(t*.09)*.2; mat2 m1=mat2(cos(ang),sin(ang),-sin(ang),cos(ang)),m2=mat2(cos(.6+k.w),sin(.6+k.w),-sin(.6+k.w),cos(.6+k.w)); vec3 box_=vec3(mix(.35,.8,k.y),.55,mix(.2,.6,k.z));
     for(int i=0;i<40;i++){ vec3 p=a+b*z; p.z=abs(mod(p.z,4.)-2.)-1.; p.xy=abs(mod(p.xy+2.,4.)-2.); float s=1.;
-      for(int j=0;j<4;j++){ p=abs(p)-vec3(mix(.35,.8,k.y),.55,mix(.2,.6,k.z)); p.xy=turn(p.xy,ang); p.xz=turn(p.xz,.6+k.w); p*=1.35; s*=1.35; }
+      for(int j=0;j<4;j++){ p=abs(p)-box_; p.xy=m1*p.xy; p.xz=m2*p.xz; p*=1.35; s*=1.35; }
       vec3 e=abs(p)-vec3(.42,.16,.7); float g=(length(max(e,0.))+min(max(e.x,max(e.y,e.z)),0.))/s; vec2 way=(a+b*z).xy; g=max(g,.45-length(way)); tr=min(tr,length(p)/s); if(g<.004||z>9.)break; z+=max(g*.8,.004); n+=1.; }
     float fog=exp(-z*.3); return vec2(z*.11+tr*.9-t*.03,fog*(1.15-n/46.)+exp(-tr*9.)*.35*fog);` },
   blobs: { name: 'Blobs', whole: [0], w: 1.5, code: `
@@ -245,6 +245,12 @@ void main(){
 export const VERT = `#version 300 es
 uniform vec4 rect; out vec2 uv;
 void main(){ vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1); uv=p; gl_Position=vec4((rect.xy+p*rect.zw)*2.-1.,0.,1.); }`;
+
+/** What a block costs the graphics card, next to the simplest visual. Measured. What is not here costs next to nothing. */
+export const COST = {
+  temple: 14, deep: 9, cells: 6, shards: 6, threads: 5.4, ridges: 4.2, warp: 3.9, marble: 3.9, stars: 3.3, julia: 2.5, flow: 2.3, flower: 2.2, truchet: 2.1, haze: 1.9, fold: 1.8, blobs: 1.6, melt: 1.3,
+  bloom: 0.9, swim: 0.8, scales: 0.8, glyphs: 0.6, droste: 0.6, lens: 0.6, trails: 0.6, mirror: 0.6, eyes: 0.6, drip: 0.6, mirrorEcho: 0.6, tunnel: 0.5, hex: 0.5, kali: 0.4, mobius: 0.4, boxes: 0.4, aura: 0.3, shift: 0.3, punch: 0.3,
+};
 
 export const KINDS = { space, form, meet, color, tint, echo };
 

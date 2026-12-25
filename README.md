@@ -24,7 +24,7 @@ In a random order each time: four stay close to yours, two jump towards your tas
 - `src/recipe.js`: a visual is a recipe of blocks. Makes, mutates and mixes them, and turns one into a shader.
 - `src/judge.js`: draws each new visual small and unseen. Throws away black, flat, noisy and fast-flashing ones.
 - `src/taste.js`: learns from what you take and what you leave.
-- `src/round.js`: finds the eight. `src/gpu.js` draws, `src/main.js` is the screen.
+- `src/round.js`: finds the eight, and prepares the next ones while you look. `src/gpu.js` draws, `src/main.js` is the screen. It also shares out what the graphics card can do, so heavy visuals get a little less sharp instead of slow.
 - `tests/sheet.html` and `tests/robot.html`: a contact sheet, and robots that check the taste.
 
 Your path, what you saved and your taste stay in the browser you use. The phone and the computer each have their own.

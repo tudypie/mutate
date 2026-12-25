@@ -12,7 +12,7 @@
 // }
 // block = { id, k: [4 knobs], sway: [4], rate: [4], pace, seed, at: [5] }   at: where its clocks are now, so a child goes on from the same moment
 
-import { KINDS, FINISH, HEAD, fnOf } from './blocks.js';
+import { KINDS, FINISH, COST, HEAD, fnOf } from './blocks.js';
 
 export const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -202,6 +202,8 @@ export function shader(r) {
   return `${HEAD}${fns}void main(){\nvec2 p=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);\n${m}if(!(c.x+c.y+c.z<99.))c=vec3(0);\no=vec4(clamp(c,0.,4.),1.);\n}`;
 }
 export const needsMips = (r) => !!(r.finish.glow || r.finish.relief || r.finish.dots || r.echo.some((b) => KINDS.echo[b.id].mips));
+/** How hard it is to draw. 1 is the simplest visual. */
+export const cost = (r) => nodes(r).reduce((s, n) => s + (COST[n.b.id] || 0), 1);
 /** How many numbers make up this visual. */
 export const size = (r) => nodes(r).length * 14 + 15 + Object.keys(r.finish).length + 1;
 
