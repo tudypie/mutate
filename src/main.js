@@ -7,7 +7,7 @@ import { dmt, traits, nodes, cost } from './recipe.js';
 import { KINDS, FINISH } from './blocks.js';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'mutate/1', MIDDLE = 4, HOLD = 450;
+const KEY = 'mutate/1', MIDDLE = 4, HOLD = 450, TWICE = 280;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- what stays ----------
@@ -44,8 +44,8 @@ const cells = Array.from({ length: 9 }, (_, i) => {
   $('grid').append(b);
   return b;
 });
-const tiles = Array(9).fill(null); // { visual, item, box, alpha }
-let leaving = [], full = false, W = 1, H = 1, dpr = 1, boxes = [];
+const tiles = Array(9).fill(null); // { visual, item, box, alpha }. `big` is the one the whole screen shows.
+let leaving = [], full = false, big = MIDDLE, W = 1, H = 1, dpr = 1, boxes = [];
 
 // The graphics card gets a budget: pixels per frame, times how hard they are. It is shared fairly, so one heavy
 // visual gets a little less sharp instead of slowing down all nine. The budget follows what this device can do.
@@ -60,7 +60,7 @@ function measure() {
 }
 /** How sharp each visual may be. Only changes one that is really off, because a new size costs a moment too. */
 function fit(force) {
-  const b = (i) => (full ? [0, 0, W, H] : boxes[i]), here = full ? [MIDDLE] : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const b = (i) => (full ? [0, 0, W, H] : boxes[i]), here = full ? [big] : [0, 1, 2, 3, 4, 5, 6, 7, 8];
   const need = (every) => here.reduce((s, i) => s + (b(i)[2] * b(i)[3] * Math.sqrt(tiles[i]?.cost || 5)) / (i === MIDDLE ? 1 : every), 0);
   // Not enough for all? First the eight around yours move less often, only then everything gets less sharp.
   let s;
@@ -86,7 +86,7 @@ function draw(now) {
     t.wait = (t.wait || 0) + dt;
     if (i === MIDDLE || (frame + i) % load.every === 0) { t.visual.step(Math.min(t.wait, 0.1) * (calm ? 0.5 : 1)); t.wait = 0; }
   };
-  tiles.forEach((t, i) => { if (t && !(full && i !== MIDDLE && t.alpha < 0.02)) go(t, i); });
+  tiles.forEach((t, i) => { if (t && !(full && i !== big && t.alpha < 0.02)) go(t, i); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.clearColor(0.043, 0.043, 0.051, 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
@@ -98,8 +98,8 @@ function draw(now) {
     gpu.put(t.visual, [(x + w * (1 - s) / 2) / W, 1 - (y + h * (1 + s) / 2) / H, w * s / W, h * s / H], { w: canvas.width, h: canvas.height, alpha: Math.min(1, t.alpha), round: full && w > W * 0.98 ? 0 : 12 * dpr });
   };
   leaving = leaving.filter((t) => { put(t, -1, t.box, 0); if (t.alpha < 0.02) { t.visual.free(); return false; } return true; });
-  tiles.forEach((t, i) => t && i !== MIDDLE && put(t, i, boxes[i], full ? 0 : 1));
-  if (tiles[MIDDLE]) put(tiles[MIDDLE], MIDDLE, full ? [0, 0, W, H] : boxes[MIDDLE], 1);
+  tiles.forEach((t, i) => t && i !== MIDDLE && i !== big && put(t, i, boxes[i], full ? 0 : 1));
+  for (const i of new Set([MIDDLE, big])) if (tiles[i]) put(tiles[i], i, full && i === big ? [0, 0, W, H] : boxes[i], full && i !== big ? 0 : 1);
   watch(now);
 }
 /** Every third of a second: are we keeping up? The middle time counts, so one hiccup changes nothing. */
@@ -132,13 +132,14 @@ let turn = 0, searching = false;
 async function place(i, item) {
   const prog = await gpu.shaderFor(item.recipe);
   if (!prog) return null;
-  const b = full && i === MIDDLE ? [0, 0, W, H] : boxes[i], hard = cost(item.recipe), s = Math.max(LOW, Math.min(top(), sharpAt(i) * ((tiles[i]?.cost || 5) / hard) ** 0.25));
+  const b = full && i === big ? [0, 0, W, H] : boxes[i], hard = cost(item.recipe), s = Math.max(LOW, Math.min(top(), sharpAt(i) * ((tiles[i]?.cost || 5) / hard) ** 0.25));
   return { item, cost: hard, visual: new Visual(gpu, item.recipe, prog, b[2] * s, b[3] * s), alpha: 0 };
 }
 const goodbye = (i) => { if (tiles[i]) { leaving.push(tiles[i]); tiles[i] = null; } };
 async function around(plan) {
   const mine = ++turn, here = path[at];
   searching = true;
+  if (full && big !== MIDDLE) open(false); // The one you look at is about to leave
   for (let i = 0; i < 9; i++) if (i !== MIDDLE) goodbye(i);
   const others = [...saved, ...path.slice(-12)].filter((x) => x.id !== here.id).map((x) => x.recipe);
   await breeder.round({
@@ -163,7 +164,7 @@ function choose(i) {
   if (!t || t.alpha < 0.3) return;
   taste.choose(t.item.look.traits, shown().filter((x) => x !== t).map((x) => x.item.look.traits));
   goodbye(MIDDLE);
-  tiles[MIDDLE] = t; tiles[i] = null;
+  tiles[MIDDLE] = t; tiles[i] = null; big = MIDDLE;
   path.push(store_(t)); at = path.length - 1;
   after();
   around();
@@ -221,7 +222,7 @@ function strip() {
     return b;
   }));
   if (showSaved) {
-    if (!list.length) s.append(Object.assign(document.createElement('p'), { textContent: 'Hold a visual to save it here.' }));
+    if (!list.length) s.append(Object.assign(document.createElement('p'), { textContent: 'Double tap a visual to save it here.' }));
     if (taste.n) {
       const b = Object.assign(document.createElement('button'), { className: 'word', textContent: 'Forget my taste' });
       b.onclick = () => { if (b.dataset.sure) { taste.w = {}; taste.n = 0; keep(); strip(); say('Your taste starts from zero again.'); } else { b.dataset.sure = 1; b.textContent = 'Tap again to forget'; } };
@@ -247,24 +248,25 @@ function save(i) {
 }
 
 // ---------- the whole screen ----------
-function open(on) {
-  full = on;
+function open(on, i = big) {
+  if (on && !tiles[i]) return;
+  full = on; big = i;
   if (on) opened = performance.now();
   document.body.classList.toggle('full', on);
   $('full').hidden = !on;
   quiet = performance.now() + 150;
   fit(true); tools();
-  (on ? $('close') : cells[MIDDLE]).focus({ preventScroll: true });
+  (on ? $('close') : cells[big]).focus({ preventScroll: true });
 }
 function tools() {
-  const t = tiles[MIDDLE];
+  const t = tiles[big];
   if (!t) return;
   const r = t.item.recipe;
   $('made').textContent = [...new Set([...nodes(r).filter((n) => n.kind !== 'meet').map((n) => KINDS[n.kind][n.b.id].name), ...Object.keys(r.finish).map((f) => FINISH[f].name)])].join(', ');
   $('keep').setAttribute('aria-pressed', saved.some((x) => x.id === t.item.id));
 }
 async function picture() {
-  const t = tiles[MIDDLE], gl = gpu.gl;
+  const t = tiles[big], gl = gpu.gl;
   gpu.put(t.visual, [0, 0, 1, 1], { w: canvas.width, h: canvas.height });
   gl.flush();
   const blob = await new Promise((go) => canvas.toBlob(go, 'image/png')), file = new File([blob], `mutate-${t.item.id}.png`, { type: 'image/png' });
@@ -276,14 +278,21 @@ async function picture() {
 
 // ---------- hands ----------
 // A tap counts when the finger leaves. Browsers swallow the click of a tap that comes right after a swipe.
-let press = null, opened = 0;
-const act = (i) => { if (i !== MIDDLE) choose(i); else if (tiles[MIDDLE]) open(true); };
+let press = null, opened = 0, holding = false;
+// One tap waits a moment, because a second one may follow and mean something else.
+let tapped = null, before = null;
+function tap(on, once, twice) {
+  if (before === on) { before = null; return twice(); }
+  tapped = { on, timer: setTimeout(() => { tapped = null; once(); }, TWICE) };
+}
+addEventListener('pointerdown', () => { before = tapped?.on ?? null; clearTimeout(tapped?.timer); tapped = null; holding = false; }, true);
+addEventListener('pointerup', () => { if (holding) { holding = false; opened = performance.now(); } }, true);
 $('grid').addEventListener('pointerdown', (e) => {
   clearTimeout(press?.timer);
   press = null;
   const i = cells.findIndex((c) => c.contains(e.target));
   if (i < 0 || e.button) return;
-  press = { i, x: e.clientX, y: e.clientY, at: e.timeStamp, id: e.pointerId, timer: setTimeout(() => { press = null; save(i); }, HOLD) };
+  press = { i, x: e.clientX, y: e.clientY, at: e.timeStamp, id: e.pointerId, timer: setTimeout(() => { press = null; before = null; holding = true; if (tiles[i]) navigator.vibrate?.(12); open(true, i); }, HOLD) };
 });
 addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) clearTimeout(press.timer); });
 addEventListener('pointerup', (e) => {
@@ -291,15 +300,21 @@ addEventListener('pointerup', (e) => {
   const { i, x, y, timer } = press, dx = e.clientX - x, dy = e.clientY - y;
   clearTimeout(timer); press = null;
   if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { if (dy < 0) others(); else back(); }
-  else if (Math.hypot(dx, dy) < 24) act(i);
+  else if (Math.hypot(dx, dy) < 24) {
+    const t = tiles[i];
+    tap(i, () => { if (i === MIDDLE) say('Hold any of them to see it on the whole screen.'); else if (tiles[i] === t) choose(i); }, () => save(i));
+  }
 });
 addEventListener('pointercancel', () => { clearTimeout(press?.timer); press = null; });
-addEventListener('contextmenu', (e) => { if (e.target.closest('#grid')) e.preventDefault(); });
+addEventListener('contextmenu', (e) => { if (e.target.closest('#grid, #close')) e.preventDefault(); });
 // Clicks without a finger or mouse: the keyboard and screen readers.
-cells.forEach((c, i) => (c.onclick = (e) => { if (e.detail === 0) act(i); }));
+cells.forEach((c, i) => (c.onclick = (e) => { if (e.detail === 0) { if (i === MIDDLE) open(true, i); else choose(i); } }));
 const back = () => { if (at > 0) visit(path[at - 1], at - 1); };
-$('close').onclick = () => { if (performance.now() - opened > 400) open(false); }; // Not the click of the tap that opened it
-$('keep').onclick = () => save(MIDDLE);
+$('close').onclick = (e) => {
+  if (e.detail === 0) open(false);
+  else if (performance.now() - opened > 400) tap('close', () => open(false), () => save(big)); // Not the click of the hold that opened it
+};
+$('keep').onclick = () => save(big);
 $('picture').onclick = picture;
 $('others').onclick = others;
 $('which').onclick = () => { showSaved = !showSaved; $('which').setAttribute('aria-pressed', showSaved); $('which').setAttribute('aria-label', showSaved ? 'Show your path' : 'Show saved visuals'); strip(); };
@@ -317,7 +332,7 @@ function say(text, ms = 2200) { $('hint').textContent = text; $('hint').classLis
 function hints() {
   if (path.length === 1 && !taste.n) say('Tap the one you like. Yours is in the middle.', 9000);
   else if (path.length === 3 && taste.n === 2) say('Swipe up for eight others.', 5000);
-  else if (path.length === 5 && taste.n <= 5) say('Hold one to save it.', 5000);
+  else if (path.length === 5 && taste.n <= 5) say('Double tap one to save it. Hold one to see it on the whole screen.', 5000);
   else if (!full) $('hint').classList.remove('on');
 }
 

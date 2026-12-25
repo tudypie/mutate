@@ -30,10 +30,10 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #hint.on { opacity: 1; }
 
 #full { position: fixed; inset: 0; }
-#close { position: absolute; inset: 0; width: 100%; height: 100%; cursor: zoom-out; }
+#close { position: absolute; inset: 0; width: 100%; height: 100%; cursor: zoom-out; touch-action: manipulation; }
 #tools { position: absolute; inset: auto 0 0; padding: 40px 8px calc(var(--low) + 8px) 16px; display: flex; align-items: center; gap: 4px; pointer-events: none; background: linear-gradient(#0000, #0009); }
 #tools button { flex: none; width: 52px; height: 52px; pointer-events: auto; border-radius: 12px; }
 #made { flex: 1; font-size: 13px; text-shadow: 0 1px 4px #000; }
 body.full #bar, body.full #hint, body.full #grid { visibility: hidden; }
-@media (hover: hover) { #strip .step:hover { opacity: 1; } #grid button:not(.yours):hover { box-shadow: inset 0 0 0 2px #ecebe899; } #grid button { cursor: pointer; } #grid .yours { cursor: zoom-in; } }
+@media (hover: hover) { #strip .step:hover { opacity: 1; } #grid button:not(.yours):hover { box-shadow: inset 0 0 0 2px #ecebe899; } #grid button { cursor: pointer; } }
 @media (prefers-reduced-motion: reduce) { #grid .saved svg { animation-timing-function: steps(1); } #hint { transition: none; } }

@@ -9,8 +9,8 @@ Start it with `Mutate.cmd`. The black window shows the address for your phone, w
 | Tap one of the eight | Go on from it |
 | Swipe up, or the two arrows | See eight others |
 | Swipe down | Go one step back |
-| Tap the middle | See it on the whole screen, save it or get it as a picture |
-| Hold any of them | Save it. Hold again to take it out |
+| Double tap any of them | Save it. Double tap again to take it out |
+| Hold any of them | See it on the whole screen, save it or get it as a picture. Tap to go back |
 | Tap a small picture below | Go back to that step and branch from there |
 | The heart | Switch between your path and what you saved |
 
